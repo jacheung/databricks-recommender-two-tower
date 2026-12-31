@@ -2,7 +2,7 @@
 # MAGIC %md
 # MAGIC # 00 · Generate the shopping history
 # MAGIC
-# MAGIC Run on serverless environment 4 with `pyarrow==18.1.0` (included in the job).
+# MAGIC Run on serverless environment 6 with `pyarrow==21.0.0` (included in the job).
 # MAGIC Use a dedicated schema. This notebook replaces seven tables there.
 # MAGIC The catalog comes from Amazon ESCI. Profiles, prices, launch dates and interactions are simulated.
 
@@ -83,8 +83,10 @@ print(json.dumps(manifest(stats), indent=2))
 
 # COMMAND ----------
 
-display(spark.sql(f"""
+display(
+    spark.sql(f"""
     SELECT s.split, e.event_type, count(*) AS events, count(DISTINCT e.session_id) AS sessions
     FROM {namespace}.session_events e JOIN {namespace}.sim_sessions s USING (session_id)
     GROUP BY s.split, e.event_type ORDER BY s.split, e.event_type
-"""))
+""")
+)

@@ -14,3 +14,6 @@ targets:
   dev:
     mode: development
     default: true
+    variables:
+      catalog: serverless_stable_jon_cheung_catalog
+      schema: two_tower

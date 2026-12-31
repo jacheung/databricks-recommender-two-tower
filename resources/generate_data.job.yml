@@ -10,9 +10,9 @@ resources:
       environments:
         - environment_key: serverless
           spec:
-            client: "4"
+            client: "6"
             dependencies:
-              - pyarrow==18.1.0
+              - pyarrow==21.0.0
       tasks:
         - task_key: generate_data
           environment_key: serverless
