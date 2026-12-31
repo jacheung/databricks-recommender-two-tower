@@ -50,8 +50,14 @@ These run in the `pytest` command above, on the committed synthetic dataset (`te
   rely on scale-to-zero. List anything you left running, and why, in the PR body. The Lakebase online store, the
   AI Search endpoint and index, and MSK are kept between sessions (PLAN.md, Billable resources).
 - Run workspace jobs through the bundle, not ad hoc notebook runs: `databricks bundle validate -t dev --profile fevm-jon`,
-  `databricks bundle deploy -t dev --profile fevm-jon`, then `databricks bundle run` with the job's resource key and
-  the same `-t dev --profile fevm-jon`.
+  then deploy and run in your own slot, so agents working in parallel don't overwrite each other's deployments:
+  `databricks bundle deploy -t dev --profile fevm-jon --var slot=dev-issueN`, then `databricks bundle run` with the
+  job's resource key and the same flags. When you're done, remove the slot (this deletes its jobs):
+  `databricks bundle destroy -t dev --profile fevm-jon --var slot=dev-issueN --auto-approve`. Never deploy without
+  `--var slot=dev-issueN`; the default slot belongs to the human.
+- Deploy only your own slot, from your own worktree. The bundle's local state (`.databricks/`) is per checkout: a
+  checkout that deployed one slot and then deploys another takes over the first slot's resources, and destroying
+  it deletes them.
 - Never run the `generate_data` job: it replaces the seven tables in `two_tower`.
 - Job environments in `resources/` pin every dependency with `==` to the version in `uv.lock`
   (`tests/test_job_envs.py`). Serverless jobs use environment client `"6"`; GPU training uses AI Runtime's AI v6

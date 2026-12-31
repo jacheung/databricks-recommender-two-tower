@@ -5,6 +5,9 @@ include:
   - resources/*.yml
 
 variables:
+  slot:
+    description: Deployment slot. Build agents use dev-issueN so parallel deploys don't overwrite each other
+    default: dev
   catalog:
     description: Unity Catalog catalog for the generated dataset
   schema:
@@ -14,6 +17,10 @@ targets:
   dev:
     mode: development
     default: true
+    workspace:
+      root_path: ~/.bundle/${bundle.name}/${var.slot}
+    presets:
+      name_prefix: "[${var.slot} ${workspace.current_user.short_name}] "
     variables:
       catalog: serverless_stable_jon_cheung_catalog
       schema: two_tower
