@@ -255,6 +255,19 @@ harness is replaced by AI Runtime.
   AI Runtime with `env_pack`, GPU endpoint) only if the spike shows `fe.log_model` supports it; otherwise a
   standard `fe.log_model` endpoint. Online store, AI Search and MSK are kept between sessions; the endpoint is
   deleted after latency and eval runs.
+- **Express works with `fe.log_model`, with one step** (S2 spike, 2026-12-31; `spikes/`, job
+  `spike_express_fe`). On AI Runtime (A10, AI v6, `databricks-feature-engineering` 0.16.1) a pyfunc logged with
+  `fe.log_model` (Feature View training set, no `registered_model_name`: `fe.log_model` has no `env_pack`) registers
+  with `mlflow.register_model(..., env_pack="databricks_model_serving")` in ~20 s, serves on a `GPU_SMALL` endpoint
+  (ready in 2 min, no image build) and keeps automatic feature lookup: requests with only `user_id` returned the
+  model's output for the online-store value. The step: `pip uninstall -y databricks-feature-engineering` after
+  `fe.log_model` and before `register_model`. `env_pack` tars the notebook's environment, and with the FE client
+  still in it the endpoint can't load the model ("databricks-feature-lookup and databricks-feature-engineering cannot
+  be installed in the same python environment"); the model's requirements bring `databricks-feature-lookup`. The
+  endpoint also checks the online table exists when it's created (it failed in seconds before the first
+  materialization run), so `05` waits for the online tables first. **Serving path for `04`/`05`: express, GPU
+  endpoint.** Teardown gotcha: deleting an online `ColumnSelection` materialization leaves its synced table and
+  `_latest_view` (and, mid-run, its managed job); delete them too.
 - **Dependencies** (2026-12-30): `pyproject.toml` lists minimum versions (no upper caps), `uv.lock` is committed
   and pins everything; everyone runs `uv sync --frozen`. Upgrades are their own change: `uv lock --upgrade`, fix
   what breaks, tests and data checksums green. Python follows serverless and AI Runtime (3.12 today); job
