@@ -272,6 +272,17 @@ harness is replaced by AI Runtime.
 - **Complements stay thin for now** (real ESCI pairs only; ~5% of cart adds have a complement, ~3% of orders span
   categories). Revisit if the "+ cart" lift in `06_evaluate` is too small or noisy to read: simulate extra sessions
   that start from an item with complements, so the test set has enough cart → complement events to show the lift.
+- **`fe.score_batch` keeps `product_id` for the model; no fallback** (S3, 2026-12-31). A probe pyfunc logged with
+  `fe.log_model` on one Feature View feature (`price`, `ColumnSelection` on a `DeltaTableSource` keyed `product_id`)
+  and scored with `fe.score_batch` on `(product_id, launch_ts)` received the model input columns
+  **`launch_ts`, `price`, `product_id`**, with `product_id` set on all 20 rows (`spikes/s3_score_batch_keys.py`,
+  serverless env 6, databricks-feature-engineering 0.16.1). So batch scoring does not strip lookup keys the way
+  serving endpoints do; `04` can embed `product_id` directly. Every `df` column reaches the model, including the
+  timeseries column, so the item tower must select its inputs by name. Sending the id as well, as a `RequestSource`
+  feature `item_id` with `item_id` in `df`, failed in `score_batch` with `DUPLICATED_FIELD_NAME_IN_ARROW_STRUCT`
+  (`item_id` passed twice, once as a `df` column and once as the feature); other ways to batch-score a
+  `RequestSource` feature were not tried, since the fallback isn't needed. This doesn't
+  change the user tower, which is served from an endpoint, not `score_batch`.
 
 ## Milestones
 

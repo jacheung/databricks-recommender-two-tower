@@ -1,0 +1,22 @@
+resources:
+  jobs:
+    spike_score_batch_keys:
+      name: two-tower-spike-score-batch-keys
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: source_schema
+          default: ${var.schema}
+        - name: spike_schema
+          default: ${var.schema}_issue3
+      environments:
+        - environment_key: serverless
+          spec:
+            client: "6"
+            dependencies:
+              - databricks-feature-engineering==0.16.1
+      tasks:
+        - task_key: probe
+          environment_key: serverless
+          notebook_task:
+            notebook_path: ../spikes/s3_score_batch_keys.py
