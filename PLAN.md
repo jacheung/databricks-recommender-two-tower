@@ -1,6 +1,6 @@
-# Plan: recommender-system-two-tower
+# Plan: databricks-recommender-two-tower
 
-Step 2 on the recommender maturity curve, after [recommender-system-starter](../recommender-system-starter/).
+Step 2 on the recommender maturity curve, after [recommender-system-starter](https://github.com/jacheung/databricks-blueprints/tree/main/solutions/recommender-system-starter).
 
 ## The message: what data unlocks a two-tower model
 
@@ -22,14 +22,39 @@ and guests. That only works if you have the data, so the README leads with it:
 **Prove it with an ablation, not a claim.** `06_evaluate` reports the same metric for each step on the same test
 set, overall and on the slices where features should matter:
 
-| Model | Hit@10 all | Cold-start items | Sparse users (≤ 2 orders) | Guests |
-|---|---|---|---|---|
-| Popularity | | | | |
-| ALS (starter) | | n/a | | n/a |
-| Two-tower, IDs only | | | | |
-| + item features | | | | |
-| + user features | | | | |
-| + session features (stage 3) | | | | |
+| Model | Hit@10 all | Cold-start items | Sparse users (≤ 2 orders) | Guests | Cart non-empty | After cross-category cart add |
+|---|---|---|---|---|---|---|
+| Popularity | | | | | | |
+| ALS (starter) | | n/a | | n/a | | |
+| Two-tower, IDs only | | | | | | |
+| + item features | | | | | | |
+| + user features | | | | | | |
+| + cart (request) | | | | | | |
+| + session features (stage 3) | | | | | | |
+
+**What a hit is.** A test event is each `add_to_cart` after the cutoff (2025-06-16, the last 14 days), scored at its
+`event_time` with features as of just before it; the cart is the items added earlier in the same session.
+Candidates are all products launched by that day, minus the cart. Hit@10 is the share of test events whose added
+item is in the top 10. Training uses the same label (`add_to_cart` before the cutoff).
+
+### Signal budget
+
+Test events per slice, counted on the generated tables (`fevm-jon`, 2026-12-30). Rough threshold at Hit@10 ≈ 0.2,
+95%: ~3,000 events to read a 2-point lift, ~500 for a 10-point lift (unpaired; `06_evaluate` compares models on the
+same events, which is tighter).
+
+| Slice | Definition | Test events | Row it should move | Baseline | Expected effect | Looks fake if |
+|---|---|---|---|---|---|---|
+| All | every test `add_to_cart` | 17,480 (4,197 users) | every row | popularity | each row ≥ the one above | a row wins by > 2× with no slice explaining it |
+| Cold-start items | item has no events before the cutoff | 2,688 | + item features | IDs only | large: IDs only can't score unseen items | IDs only scores well here (leaked ID) |
+| Sparse users | signed in, ≤ 2 orders before the cutoff (1,499 with 0) | 3,837 | + user features | + item features | moderate | user features beat history for heavy users too (profile is a lookup table) |
+| Guests | `user_id` is null | 7,007 | + cart, stage 3 | popularity | small until stage 3 | guests beat signed-in users |
+| Cart non-empty | an item was already in the cart | 7,410 | + cart | + user features | moderate: the cart gives the session's category | — |
+| After cross-category cart add | a different-category item was already in the cart (stands in for complements) | 509 | + cart | + user features | ≥ 10 points (`COMPLEMENT_RATE` 0.6) | lift only on this slice and < 5 points: too noisy to read, see the complements decision |
+
+Cold-start "launched after the cutoff" has only 227 events, too few to read, so the slice uses "no events before
+the cutoff". The "+ cart" row also lifts all events through session category intent, which overlaps with stage 3:
+read the stage 3 row against "+ cart", not "+ user features".
 
 **The simulator has to plant the signal each dataset is supposed to unlock.** If preferences are drawn independently
 of the user profile, user features add nothing and the table shows it. So: user attributes shift category, brand and
@@ -111,9 +136,54 @@ inputs and compare every table and split. Test that bad checksums and stale labe
 product launch, orders match purchases, and profile attributes predict preferences. Before scaling up, repeat
 the build on Databricks with different partition counts and compare the recorded checksums.
 
+## Model
+
+| | Choice | Why |
+|---|---|---|
+| Towers | `[ID emb ‖ features] → 2-layer MLP → L2-norm`, **D = 64** | ported from the old `03_two_tower`; deeper towers are in the parking lot |
+| Loss | in-batch softmax, temperature 0.05, logQ correction | in-batch negatives over-penalize popular items, and popularity is a real baseline |
+| Cold start | item ID dropout (~10%) to a reserved `<unk>`; unseen items get `<unk>` | the item tower has to lean on features, which the cold-start slice measures |
+| Guests | reserved `<guest>` user id, trained on anonymous sessions | decided earlier |
+| Label | `add_to_cart` | see decisions |
+| Compute | one AI Runtime GPU (A10) | 20K users × 170K items is small |
+
+Inputs each ablation row adds (`stage`/row parameter in `02`–`06` picks the list):
+
+| Row | User tower | Item tower |
+|---|---|---|
+| IDs only | `user_id` | `product_id` |
+| + item features | — | category, brand (top-K vocab, rest `<other>`), log price, days since launch |
+| + user features | region, age band, loyalty tier, tenure days; 90-day category counts, avg price, order count | — |
+| + cart | mean of the cart items' ID embeddings (shared with the item tower), cart category multi-hot | — |
+| + session (stage 3) | session category counts, or last-N viewed if the spike allows | — |
+
+### Train/serve parity: one training row vs one request
+
+| Field | Training (as of just before the labelled `add_to_cart`) | Serving | Trap |
+|---|---|---|---|
+| `user_id` | event's `user_id`, null → `<guest>` | request field (also sent as `RequestSource`, lookup keys are stripped) | guest embedding left at random init |
+| region, age band, tier | `users` | online store, keyed `user_id` | — |
+| tenure days | event date − `signup_date` | request time − `signup_date` | computed at training cutoff instead of event time |
+| 90-day category counts, avg price, order count | point-in-time window from `fe.create_training_set` | online store (materialized windows) | 0 vs null without history; calendar-sliding windows on fixed history |
+| cart | `add_to_cart` events earlier in the same session | request field (`RequestSource`) | including the labelled item itself |
+| `product_id` + item features | `products` | `fe.score_batch` at indexing time | `score_batch` key spike |
+| session features (stage 3) | stream features as of the event | online store via Kafka | last value includes the labelled event |
+
+### Latency budget (p95, measured from the caller)
+
+Target **≤ 500 ms**, aim 400 (decided 2026-12-30).
+
+| Hop | Budget |
+|---|---|
+| Serving overhead (measured floor in real-time search) | 25 ms |
+| Online feature lookup | 50 ms |
+| User-tower forward pass | 25 ms |
+| AI Search top 10 | 150 ms |
+| Headroom | 250 ms |
+
 ## Layout
 
-Follow the [scaling-forecasting](../scaling-forecasting/) convention. Keep one `databricks.yml` and numbered
+Follow the [scaling-forecasting](https://github.com/jacheung/databricks-blueprints/tree/main/solutions/scaling-forecasting) convention. Keep one `databricks.yml` and numbered
 Databricks `.py` notebooks at the solution root so readers can walk through the workflow in order. Keep data
 generation and ML in the same bundle. Revisit separate bundles if search and recommendations share a deployment.
 
@@ -175,6 +245,24 @@ harness is replaced by AI Runtime.
   on anonymous sessions, not left at its random init.
 - Kafka on Amazon MSK (the workspace infra deletes it every 14 days, so cost is bounded).
 - Ranker over the top 200: not in scope (parking lot).
+- **The cart gets its own ablation row** (2026-12-30), so its lift is read on its own rather than folded into user
+  features. Each row adds one input group to the row above it, so a row's lift is its contribution given everything
+  above it, in this order.
+- **The label is `add_to_cart`, not `purchase`** (2026-12-30). The simulator purchases the whole cart, so with the
+  cart as an input a purchase label would leak the answer (and AI Search excludes cart items, so it couldn't be
+  retrieved). Purchases still feed history features.
+- **Serving: the Feature Engineering SDK wins over express deployment** (2026-12-30). Use express (register from
+  AI Runtime with `env_pack`, GPU endpoint) only if the spike shows `fe.log_model` supports it; otherwise a
+  standard `fe.log_model` endpoint. Online store, AI Search and MSK are kept between sessions; the endpoint is
+  deleted after latency and eval runs.
+- **Dependencies** (2026-12-30): `pyproject.toml` lists minimum versions (no upper caps), `uv.lock` is committed
+  and pins everything; everyone runs `uv sync --frozen`. Upgrades are their own change: `uv lock --upgrade`, fix
+  what breaks, tests and data checksums green. Python follows serverless and AI Runtime (3.12 today); job
+  environments in `resources/` match the lock, checked by a test.
+- **Model and latency** (2026-12-30): D = 64, in-batch softmax with logQ, item ID dropout for cold start; titles
+  left out (parking lot). Endpoint p95 ≤ 500 ms from the caller, aim 400.
+- **Slices and signal budget** (2026-12-30): cold-start means no events before the cutoff (2,688 test events; launched
+  after the cutoff is only 227); two cart columns added. Counts in the signal budget table.
 - **Complements stay thin for now** (real ESCI pairs only; ~5% of cart adds have a complement, ~3% of orders span
   categories). Revisit if the "+ cart" lift in `06_evaluate` is too small or noisy to read: simulate extra sessions
   that start from an item with complements, so the test set has enough cart → complement events to show the lift.
@@ -191,21 +279,65 @@ harness is replaced by AI Runtime.
 3. **Tracer bullet.** Tiny data, one feature per tower, every step end to end: features → training set → towers →
    `log_model` → `score_batch` → index → endpoint returns a top 10 (logged-in and guest).
 4. **Stage 2.** Full batch features, scale the data, baselines and the ablation.
+
+### Slices for milestones 3–4 (issues for buildsmith)
+
+HITL slices are built together; AFK slices are labelled `agent-ready`. Stage 3 onwards is sliced after the stage 2
+review.
+
+| # | Slice | Type | Depends on | Done when |
+|---|---|---|---|---|
+| S1 | **Walking skeleton**: `pyproject.toml` + `uv.lock` (latest compatible with serverless and AI Runtime), `lib/contracts.py` (D, ids `<unk>`/`<guest>`, label, cutoff, slices, input lists per row), minimal towers, smoke tests, tiny fixture, filled `AGENTS.md`, job-env pin test | HITL | — | `uv sync --frozen && uv run ruff check . && uv run pytest -q` green; smoke tests: shape/L2-norm, 10-step overfit, toy top-K |
+| S2 | Spike: express + `fe.log_model` from AI Runtime | AFK | S1 | finding written to Decisions; serving path chosen |
+| S3 | Spike: `fe.score_batch` with `product_id` as key and input | AFK | S1 | finding written to Decisions |
+| S4 | Spike: AI Search from inside an endpoint (index as model resource) | AFK | S1 | top 10 returned from a throwaway endpoint, endpoint deleted |
+| S5 | Evaluation harness: slices, Hit@10, popularity baseline | AFK | S1 | slice counts match the signal budget table; popularity row filled |
+| S6 | `01_feature_views` tracer: online store, one user + one item feature, materialized | AFK | S1 | features readable from the online store |
+| S7 | `02_training_set` tracer + point-in-time and skew-trap tests | AFK | S6 | the three skew-trap tests pass |
+| S8 | `03_train_towers` tracer on AI Runtime | AFK | S7 | model logged to MLflow; loss decreases |
+| S9 | `04_log_and_index` tracer | AFK | S8, S2, S3 | item vectors in an AI Search index |
+| S10 | `05_serve` tracer: endpoint, logged-in + guest top 10, latency | AFK | S9, S4 | p95 measured from the caller; endpoint deleted |
+| S11 | `06_evaluate` tracer: IDs-only two-tower vs popularity | AFK | S5, S9 | both rows filled for every slice |
+| S12 | `train_and_serve.job.yml` wiring | AFK | S10, S11 | job runs end to end on `fevm-jon` |
+| S13 | ALS baseline ported from the starter | AFK | S5 | ALS row filled |
+| S14 | Full inputs per row + ablation runs | AFK | S12 | every stage 2 cell filled |
+| S15 | Stage 2 review against the signal budget | HITL | S13, S14 | results read, "looks fake" checks done, stage 3 sliced |
 5. **Stage 3.** Kafka stream, session features, retrain with `stage=3`, freshness numbers and the live demo.
 6. **Retrieval benchmark.** AI Search vs pgvector on Lakebase vs item vectors bundled in the pyfunc (in-memory
    matmul), timed from inside the same user-tower endpoint on the same item vectors. Then publish it under
    `databricks-blueprints/benchmarks/`.
 7. **Later:** the shared app (search + cart recommendations).
 
-## Verify early (from the feature-engineering field notes)
+## On Databricks
 
-- **List features** ("last 20 viewed"): Feature Views give aggregates and last values. If an ordered last-N list
-  isn't possible on a stream, fall back to per-category session counts keyed by `(session_id, category)`, and update
-  the diagrams. Check this before building the user tower's inputs around it.
-- `fe.score_batch` on the item tower: does the model receive `product_id` when it's both a lookup key and an input?
-- AI Search from inside the endpoint: declare the index as a model resource so the endpoint gets credentials.
-- Known skew traps: counts are 0 (not null) without history; last-value features include the labelled event in
-  training; batch `SlidingWindow`s slide with the calendar, so a fixed history needs a time shift before demos.
+Workspace `fevm-jon`, catalog and schema `serverless_stable_jon_cheung_catalog.two_tower` (the generated data is
+there). Training runs on AI Runtime (serverless GPU).
+
+### Billable resources
+
+The user's rule: stop what's billable when not testing, never scale-to-zero. Exceptions decided 2026-12-30 are
+marked *kept*.
+
+| Resource | Created in | Lifecycle |
+|---|---|---|
+| Online store (Lakebase) | `01` | *kept* between sessions |
+| AI Search endpoint + index | `04` | *kept* between sessions |
+| User-tower serving endpoint | `05` | deleted after the latency and eval runs; `scale_to_zero_enabled: false` while up |
+| AI Runtime GPU | `03` | stops when the job ends |
+| MSK (stage 3) | `07` | *kept*; the workspace infra deletes it every 14 days |
+
+### Verify early (spikes, each before the code that depends on it)
+
+| Spike | Question | Before | If it fails |
+|---|---|---|---|
+| Express + FE SDK | Does `fe.log_model` from AI Runtime accept express packaging (`env_pack="databricks_model_serving"`), keeping automatic feature lookup? | `04` | Keep `fe.log_model`, use a standard (image-build) CPU endpoint |
+| `score_batch` keys | Does `fe.score_batch` on the item tower pass `product_id` to the model when it's both a lookup key and an input? | `04` | Send the id as a separate `RequestSource` field |
+| AI Search from the endpoint | With the index declared as a model resource, does the endpoint get credentials to query it? | `05` | — (blocking; escalate) |
+| List features (stage 3) | Can a stream give an ordered last-N list ("last 20 viewed")? | `08` | Per-category session counts keyed by `(session_id, category)`; update the diagrams |
+
+Known skew traps become tests in `02`, not spikes: counts are 0 (not null) without history; last-value features
+include the labelled event in training; batch `SlidingWindow`s slide with the calendar, so a fixed history needs a
+time shift before demos.
 
 ## Diagram updates (once the build is real)
 

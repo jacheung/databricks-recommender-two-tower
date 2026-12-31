@@ -3,7 +3,7 @@
 > **Status** — [Data generation](#generate-the-dataset) is implemented. Training, serving and live session
 > features are planned. See [PLAN.md](PLAN.md) for the build sequence.
 
-The second step after [recommender-system-starter](../recommender-system-starter/). The starter recommends from
+The second step after [recommender-system-starter](https://github.com/jacheung/databricks-blueprints/tree/main/solutions/recommender-system-starter). The starter recommends from
 transactions alone: ALS learns who bought what, market basket analysis learns what's bought together. Neither can say
 anything about an item nobody has bought yet, a user with one order, or what a shopper wants right now. This
 blueprint adds what unlocks that: **user and item features**, on every time scale they live on, learned by a

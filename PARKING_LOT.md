@@ -42,3 +42,12 @@ user × candidate crosses, trained on logged impressions (click < cart < purchas
 **What:** An image embedding per product as an item feature.
 
 **Why deferred:** ESCI has no product images.
+
+---
+
+## 4 — Title embeddings for the item tower
+
+**What:** A text embedding of each product title as an item feature.
+
+**Why deferred:** The planted preferences run on category, brand and price, so titles add little to the ablation
+for the cost of a text encoder (2026-12-30). Revisit with real interaction data.
