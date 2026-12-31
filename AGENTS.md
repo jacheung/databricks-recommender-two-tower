@@ -11,6 +11,10 @@ You are working exactly one GitHub issue, on branch `feat/issue-N` in your own w
   another slice's code), stop and say so in your final message. Don't widen the change.
 - When every check below passes, open a PR with `gh pr create`. The PR body starts with `Closes #N` and lists each
   acceptance criterion with the command that proved it.
+- A reviewer agent then checks the PR independently (buildsmith's REVIEW.md). If it labels the PR
+  `changes-requested`, you get a fix round: read its latest review comment, fix the blocking findings only, push,
+  and set the label back to `pr-open`. Don't argue with a finding in code; if you think it's wrong, say why in a PR
+  comment and leave it for the human.
 
 ## Setup
 
@@ -50,6 +54,22 @@ These run in the `pytest` command above, on the committed synthetic dataset (`te
 - Job environments in `resources/` pin every dependency with `==` to the version in `uv.lock`
   (`tests/test_job_envs.py`). Serverless jobs use environment client `"6"`; GPU training uses AI Runtime's AI v6
   environment (torch 2.11.0, pinned without its `+cu130` tag).
+
+## Review
+
+What the reviewer agent checks in this repo, on top of REVIEW.md:
+
+- Protected paths (a change to any of these is blocking): `uv.lock`, `pyproject.toml`, `lib/contracts.py`,
+  `lib/data/`, `snapshots/`, `tests/fixtures/tiny/`, and existing tests' assertions.
+- Workspace leftovers: with N replaced by the issue number, each of these exits 0 only if nothing named `issueN` is
+  left (kept resources must be listed in the PR body instead):
+
+```bash
+! databricks serving-endpoints list --profile fevm-jon | grep -q issueN
+! databricks jobs list --profile fevm-jon | grep -q issueN
+! databricks pipelines list-pipelines --profile fevm-jon | grep -q issueN
+! databricks schemas list serverless_stable_jon_cheung_catalog --profile fevm-jon | grep -q issueN
+```
 
 ## Never
 
