@@ -42,6 +42,27 @@ def test_each_row_adds_one_input_group_to_the_row_above():
         assert added == (c.ADDED[row].user, c.ADDED[row].item) and any(added)
 
 
+def test_input_names_per_row_are_pinned():
+    # Later slices build features to these names; renaming one is a contract change (AGENTS.md).
+    assert c.ADDED == {
+        "ids_only": c.Inputs(user=("user_id",), item=("product_id",)),
+        "item_features": c.Inputs(item=("category", "brand", "log_price", "days_since_launch")),
+        "user_features": c.Inputs(
+            user=(
+                "region",
+                "age_band",
+                "loyalty_tier",
+                "tenure_days",
+                "category_counts_90d",
+                "avg_price_90d",
+                "order_count_90d",
+            )
+        ),
+        "cart": c.Inputs(user=("cart_product_ids", "cart_categories")),
+        "session": c.Inputs(user=("session_category_counts",)),
+    }
+
+
 def test_row_inputs_are_in_the_right_tower():
     assert c.ADDED["item_features"].user == () and "category" in c.ADDED["item_features"].item
     assert c.ADDED["user_features"].item == () and "tenure_days" in c.ADDED["user_features"].user

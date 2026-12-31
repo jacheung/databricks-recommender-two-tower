@@ -53,12 +53,14 @@ def test_item_id_dropout_maps_ids_to_unk_only_in_training():
 
 
 def test_log_q_correction_is_subtracted_per_candidate():
-    torch.manual_seed(0)
-    user, item = torch.randn(4, D), torch.randn(4, D)
-    q = torch.tensor([0.1, 0.2, 0.3, 0.4]).log()
-    logits = user @ item.T / 0.05 - q
-    expected = torch.nn.functional.cross_entropy(logits, torch.arange(4))
-    assert torch.allclose(in_batch_softmax_loss(user, item, q, temperature=0.05), expected)
+    # All vectors equal, so every similarity ties and only the correction separates candidates: row i's loss is
+    # log q_i + log sum_j 1/q_j. A popular candidate's logit drops, so as a negative it is pushed down less.
+    vec = torch.nn.functional.normalize(torch.ones(4, D), dim=-1)
+    q = torch.tensor([0.1, 0.2, 0.3, 0.4])
+    expected = (q.log() + (1 / q).sum().log()).mean()
+    loss = in_batch_softmax_loss(vec, vec, q.log())
+    assert torch.allclose(loss, expected)
+    assert not torch.allclose(loss, torch.tensor(4.0).log())  # what the loss is without the correction
 
 
 def test_log_q_is_log_label_frequency():

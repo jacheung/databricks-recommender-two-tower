@@ -11,6 +11,8 @@ You are working exactly one GitHub issue, on branch `feat/issue-N` in your own w
   another slice's code), stop and say so in your final message. Don't widen the change.
 - When every check below passes, open a PR with `gh pr create`. The PR body starts with `Closes #N` and lists each
   acceptance criterion with the command that proved it.
+- A notebook that produces evidence for a criterion (checksums, metrics, latency) ends with
+  `dbutils.notebook.exit(json.dumps(...))`, so the reviewer can read it with `databricks jobs get-run-output`.
 - A reviewer agent then checks the PR independently (buildsmith's REVIEW.md). If it labels the PR
   `changes-requested`, you get a fix round: read its latest review comment, fix the blocking findings only, push,
   and set the label back to `pr-open`. Don't argue with a finding in code; if you think it's wrong, say why in a PR
@@ -61,14 +63,14 @@ What the reviewer agent checks in this repo, on top of REVIEW.md:
 
 - Protected paths (a change to any of these is blocking): `uv.lock`, `pyproject.toml`, `lib/contracts.py`,
   `lib/data/`, `snapshots/`, `tests/fixtures/tiny/`, and existing tests' assertions.
-- Workspace leftovers: with N replaced by the issue number, each of these exits 0 only if nothing named `issueN` is
-  left (kept resources must be listed in the PR body instead):
+- Workspace leftovers: with N replaced by the issue number, each of these exits 0 only if the list succeeded and
+  nothing named `issueN` is in it (kept resources must be listed in the PR body instead):
 
 ```bash
-! databricks serving-endpoints list --profile fevm-jon | grep -q issueN
-! databricks jobs list --profile fevm-jon | grep -q issueN
-! databricks pipelines list-pipelines --profile fevm-jon | grep -q issueN
-! databricks schemas list serverless_stable_jon_cheung_catalog --profile fevm-jon | grep -q issueN
+out=$(databricks serving-endpoints list --profile fevm-jon) && ! grep -q issueN <<<"$out"
+out=$(databricks jobs list --profile fevm-jon) && ! grep -q issueN <<<"$out"
+out=$(databricks pipelines list-pipelines --profile fevm-jon) && ! grep -q issueN <<<"$out"
+out=$(databricks schemas list serverless_stable_jon_cheung_catalog --profile fevm-jon) && ! grep -q issueN <<<"$out"
 ```
 
 ## Never
