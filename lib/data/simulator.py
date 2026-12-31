@@ -3,8 +3,8 @@
 import math
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from itertools import accumulate
 from datetime import UTC, datetime, timedelta
+from itertools import accumulate
 
 from .catalog import CUTOFF, DAYS, MEDIANS, SEED, START, _rng
 
@@ -94,9 +94,7 @@ def simulate(tables, n_users, n_sessions):
         )
         # Attributes set a prior over categories. Each user draws a few home categories from it, with a weight,
         # a favourite brand each and a price level, so only their own history pins their tastes down.
-        prior = [
-            math.exp(AFFINITY * (_affinity("region", region, c) + _affinity("age", age, c))) for c in categories
-        ]
+        prior = [math.exp(AFFINITY * (_affinity("region", region, c) + _affinity("age", age, c))) for c in categories]
         home = _weighted_sample(rng, categories, prior, rng.randint(1, 3))
         weights = [rng.uniform(0.5, 1.5) for _ in home]
         brand = {c: rng.choice(top[c]) if top[c] else None for c in home}

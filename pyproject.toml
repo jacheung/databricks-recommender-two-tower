@@ -1,0 +1,50 @@
+[project]
+name = "recommender-two-tower"
+version = "0.1.0"
+description = "Two-tower recommender on Databricks: features, AI Runtime training, AI Search retrieval"
+requires-python = ">=3.12"
+dependencies = [
+    "databricks-feature-engineering>=0.13.0",
+    "databricks-sdk>=0.122.0",
+    "databricks-vectorsearch>=0.50",
+    "mlflow-skinny>=3.13.0",
+    "numpy>=2.3.4",
+    "pandas>=2.3.3",
+    "pyarrow>=21.0.0",
+    "torch>=2.11.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pyyaml>=6",
+    "ruff>=0.9",
+]
+
+[tool.uv]
+package = false
+# Packages preinstalled on serverless environment 6 and its AI v6 GPU environment stay at those versions, so the
+# lock matches the runtime. To move runtimes, update these and the job environments in resources/ together.
+constraint-dependencies = [
+    "databricks-sdk==0.122.0",
+    "mlflow-skinny==3.13.0",
+    "numpy==2.3.4",
+    "pandas==2.3.3",
+    "pyarrow==21.0.0",
+    "torch==2.11.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+# Diagram generators keep hand-aligned layout tables; they are not part of the build.
+extend-exclude = ["docs"]
+# Databricks notebook globals.
+builtins = ["dbutils", "display", "spark"]
+
+[tool.ruff.lint]
+extend-select = ["I"]

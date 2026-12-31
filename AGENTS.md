@@ -1,0 +1,64 @@
+# AGENTS.md
+
+Rules for build agents working an issue in this repo. N below is your issue's number.
+
+## Your job
+
+You are working exactly one GitHub issue, on branch `feat/issue-N` in your own worktree.
+
+- Read the issue body. Its acceptance criteria are the definition of done. PLAN.md has the design and decisions.
+- Touch only files the issue needs. If the issue can't be done without changes outside its scope (shared schemas,
+  another slice's code), stop and say so in your final message. Don't widen the change.
+- When every check below passes, open a PR with `gh pr create`. The PR body starts with `Closes #N` and lists each
+  acceptance criterion with the command that proved it.
+
+## Setup
+
+```bash
+uv sync --frozen
+```
+
+## Checks (all must exit 0 before opening a PR)
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
+```
+
+### ML smoke tests
+
+These run in the `pytest` command above, on the committed synthetic dataset (`tests/fixtures/tiny/`, loaded by the
+`tiny` fixture in `tests/conftest.py`). They stay green on every PR.
+
+- Tower outputs have shape `(batch, D)` and are L2-normalized (norms within 1e-5 of 1).
+- Overfit one batch: loss after 10 steps is lower than at step 0.
+- Retrieval: on a toy index, a planted user's own item is in its top-K.
+
+## Databricks
+
+- Profile: `fevm-jon`. Catalog/schema: `serverless_stable_jon_cheung_catalog.two_tower`. Pass `--profile` on every
+  CLI call.
+- Name anything you create with an `issueN` suffix (jobs, endpoints, tables) so it can be traced and cleaned up.
+- Tear down what you start: stop pipelines, delete serving endpoints and one-off jobs before you finish. Never
+  rely on scale-to-zero. List anything you left running, and why, in the PR body. The Lakebase online store, the
+  AI Search endpoint and index, and MSK are kept between sessions (PLAN.md, Billable resources).
+- Run workspace jobs through the bundle, not ad hoc notebook runs: `databricks bundle validate -t dev --profile fevm-jon`,
+  `databricks bundle deploy -t dev --profile fevm-jon`, then `databricks bundle run` with the job's resource key and
+  the same `-t dev --profile fevm-jon`.
+- Never run the `generate_data` job: it replaces the seven tables in `two_tower`.
+- Job environments in `resources/` pin every dependency with `==` to the version in `uv.lock`
+  (`tests/test_job_envs.py`). Serverless jobs use environment client `"6"`; GPU training uses AI Runtime's AI v6
+  environment (torch 2.11.0, pinned without its `+cu130` tag).
+
+## Never
+
+- Edit the lockfile or add dependencies. If you need one, stop and say so. (Humans re-lock with
+  `scripts/lock.py`, which keeps public PyPI URLs in `uv.lock`.)
+- Skip, delete, loosen or `xfail` a test to get to green.
+- Use `git commit --no-verify` or bypass hooks.
+- Push to `main`, merge a PR, force-push, or edit other issues.
+- Change the shared interfaces in `lib/contracts.py` (e.g. the input lists per ablation row, the reserved ids,
+  embedding dim `D`).
+- Change `lib/data/` or `snapshots/`: the generated data is checksum-verified against
+  `snapshots/reference_build.json`. If the tiny fixture needs rebuilding, stop and say so.

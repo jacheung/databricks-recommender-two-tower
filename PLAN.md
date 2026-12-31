@@ -259,6 +259,12 @@ harness is replaced by AI Runtime.
   and pins everything; everyone runs `uv sync --frozen`. Upgrades are their own change: `uv lock --upgrade`, fix
   what breaks, tests and data checksums green. Python follows serverless and AI Runtime (3.12 today); job
   environments in `resources/` match the lock, checked by a test.
+- **Runtime and lock** (S1, 2026-12-30): serverless environment 6 and the AI v6 GPU environment (Python 3.12.3).
+  The packages they preinstall (pyarrow 21.0.0, numpy, pandas, torch 2.11.0, databricks-sdk, mlflow-skinny) are held
+  at those versions by `[tool.uv] constraint-dependencies`; the lock covers everything S2–S14 needs. `uv.lock` keeps
+  public PyPI URLs (`scripts/lock.py` re-locks through a mirror). On env 6 with pyarrow 21 the data job matched all
+  seven reference table checksums; `snapshots/reference_build.json` was refreshed for the new code hash and versions.
+  Ruff skips `docs/` (hand-aligned diagram scripts).
 - **Model and latency** (2026-12-30): D = 64, in-batch softmax with logQ, item ID dropout for cold start; titles
   left out (parking lot). Endpoint p95 ≤ 500 ms from the caller, aim 400.
 - **Slices and signal budget** (2026-12-30): cold-start means no events before the cutoff (2,688 test events; launched

@@ -152,8 +152,12 @@ def test_complements_pair_exact_with_cross_category_complements():
     pairs = complements(tables["esci_labels"], {p["product_id"]: p["category"] for p in tables["products"].to_pylist()})
     assert pairs["0-3"] == ["1-40", "1-41", "1-42", "1-43", "1-44"]
     assert "0-25" not in pairs  # irrelevant products have none
-    same = pa.Table.from_pylist([{"query_id": 0, "product_id": "0-1", "esci_label": "E"},
-                                 {"query_id": 0, "product_id": "0-2", "esci_label": "C"}])
+    same = pa.Table.from_pylist(
+        [
+            {"query_id": 0, "product_id": "0-1", "esci_label": "E"},
+            {"query_id": 0, "product_id": "0-2", "esci_label": "C"},
+        ]
+    )
     assert complements(same, {"0-1": "Baby", "0-2": "Baby"}) == {}  # same category: a substitute, not a complement
 
 
@@ -171,7 +175,7 @@ def test_carts_pull_in_complements_but_clicks_do_not(data):
         carted, clicked = set(), set()
         for e in events:
             if e["event_type"] == "click":
-                hit = lambda seen: any(e["product_id"] in pairs.get(p, ()) for p in seen)
+                hit = lambda seen: any(e["product_id"] in pairs.get(p, ()) for p in seen)  # noqa: B023 - called within this iteration
                 if carted and any(pairs.get(p) for p in carted):
                     after_cart[hit(carted)] += 1
                 elif not carted and any(pairs.get(p) for p in clicked):
