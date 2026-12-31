@@ -92,12 +92,38 @@ def test_cart_ignores_clicks_and_follows_event_time_not_row_order():
     assert test.loc["t1-2", "cart"] == ()  # the click on toy-b just before is not a cart item
 
 
+def test_cart_follows_event_time_when_event_ids_sort_the_other_way():
+    # ids sort opposite to time; the same-timestamp pair is ordered by event_id
+    events = pd.DataFrame(
+        [
+            event("r-9", "r", "sparse", "add_to_cart", "toy-a", at(1)),
+            event("r-5", "r", "sparse", "add_to_cart", "toy-b", at(1, 1)),
+            event("r-1", "r", "sparse", "add_to_cart", "book-a", at(1, 2)),
+            event("r-2", "r", "sparse", "add_to_cart", "toy-a", at(1, 3)),
+            event("r-0", "r", "sparse", "add_to_cart", "book-new", at(1, 3)),
+        ]
+    )
+    test = ev.test_events(events, PRODUCTS, ORDERS, c.CUTOFF).set_index("event_id")
+    assert test.loc["r-1", "cart"] == ("toy-a", "toy-b")
+    assert test.loc["r-0", "cart"] == ("toy-a", "toy-b", "book-a")
+    assert test.loc["r-2", "cart"] == ("toy-a", "toy-b", "book-a", "book-new")
+
+
 def test_cold_start_items_have_no_events_of_any_type_before_the_cutoff(test):
     assert test["cold_start_items"][lambda s: s].index.tolist() == ["t2-1"]  # book-a was only clicked, still seen
 
 
 def test_sparse_users_are_signed_in_with_at_most_two_orders_before_the_cutoff(test):
     assert sorted(test["sparse_users"][lambda s: s].index) == ["t1-2", "t1-3", "t1-4"]  # heavy has 3, guests none
+
+
+def test_sparse_users_boundary_is_two_orders_inclusive():
+    two = pd.DataFrame([("sparse", at(-20))], columns=["user_id", "order_time"])
+    test = ev.test_events(EVENTS, PRODUCTS, pd.concat([ORDERS, two]), c.CUTOFF).set_index("event_id")
+    assert test.loc["t1-2", "sparse_users"]  # exactly 2 orders before the cutoff
+    three = pd.concat([ORDERS, two, two])
+    test = ev.test_events(EVENTS, PRODUCTS, three, c.CUTOFF).set_index("event_id")
+    assert not test.loc["t1-2", "sparse_users"]  # 3 orders
 
 
 def test_signed_in_users_without_orders_are_sparse():
