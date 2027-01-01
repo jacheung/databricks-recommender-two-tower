@@ -273,6 +273,14 @@ harness is replaced by AI Runtime.
   left out (parking lot). Endpoint p95 ≤ 500 ms from the caller, aim 400.
 - **Slices and signal budget** (2026-12-30): cold-start means no events before the cutoff (2,688 test events; launched
   after the cutoff is only 227); two cart columns added. Counts in the signal budget table.
+- **AI Search from inside an endpoint works** (S4, 2026-12-31). A pyfunc logged with
+  `resources=[DatabricksVectorSearchIndex(index_name=...)]` and served from UC got credentials automatically:
+  `VectorSearchClient()` with no arguments, built in `load_context`, queried a direct-access index on a standard
+  endpoint and returned 10 product ids, the planted item first (`spikes/s4_ai_search_from_endpoint.py`; first query
+  247 ms round trip from a serverless job, not a p95). `05` can query AI Search from the user-tower endpoint with no
+  secrets. Gotchas: UC registration needs an explicit signature (we left out `input_example`, since inferring one
+  runs `predict`, which would query AI Search from the logging job); in databricks-sdk 0.122,
+  `EndpointCoreConfigInput` requires `name`.
 - **Complements stay thin for now** (real ESCI pairs only; ~5% of cart adds have a complement, ~3% of orders span
   categories). Revisit if the "+ cart" lift in `06_evaluate` is too small or noisy to read: simulate extra sessions
   that start from an item with complements, so the test set has enough cart → complement events to show the lift.

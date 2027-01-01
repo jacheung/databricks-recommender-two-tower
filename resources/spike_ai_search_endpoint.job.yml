@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    spike_ai_search_endpoint:
+      name: two-tower-spike-ai-search-endpoint
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+      environments:
+        - environment_key: serverless
+          spec:
+            client: "6"
+            dependencies:
+              - databricks-vectorsearch==0.82
+      tasks:
+        - task_key: spike_ai_search_endpoint
+          environment_key: serverless
+          notebook_task:
+            notebook_path: ../spikes/s4_ai_search_from_endpoint.py
