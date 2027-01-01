@@ -10,7 +10,7 @@ resources:
         - name: schema
           default: ${var.schema}
         - name: online_store
-          default: rts-online-store # existing store, reused; the spike adds and removes one online table
+          default: two-tower-online-store # this project's kept store; the spike adds and removes one online table
         - name: table
           default: spike_users_issue2
         - name: feature
