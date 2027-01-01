@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    evaluate:
+      name: two-tower-evaluate
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+      environments:
+        - environment_key: serverless
+          spec:
+            client: "6"
+            dependencies:
+              - pandas==2.3.3
+      tasks:
+        - task_key: evaluate
+          environment_key: serverless
+          notebook_task:
+            notebook_path: ../06_evaluate.py

@@ -24,13 +24,17 @@ set, overall and on the slices where features should matter:
 
 | Model | Hit@10 all | Cold-start items | Sparse users (≤ 2 orders) | Guests | Cart non-empty | After cross-category cart add |
 |---|---|---|---|---|---|---|
-| Popularity | | | | | | |
+| Popularity | 0.0019 | 0.0000 | 0.0026 | 0.0014 | 0.0018 | 0.0059 |
 | ALS (starter) | | n/a | | n/a | | |
 | Two-tower, IDs only | | | | | | |
 | + item features | | | | | | |
 | + user features | | | | | | |
 | + cart (request) | | | | | | |
 | + session features (stage 3) | | | | | | |
+
+Popularity (S5, `fevm-jon`, 2026-12-31): 34 hits of 17,480; 0 of 2,688 cold-start, 10 of 3,837 sparse, 10 of
+7,007 guests, 13 of 7,410 cart non-empty, 3 of 509 cross-category. Products are ranked by `add_to_cart` events
+before the cutoff, ties by `product_id`, so items unseen before the cutoff come last and cold-start gets 0.
 
 **What a hit is.** A test event is each `add_to_cart` after the cutoff (2025-06-16, the last 14 days), scored at its
 `event_time` with features as of just before it; the cart is the items added earlier in the same session.
