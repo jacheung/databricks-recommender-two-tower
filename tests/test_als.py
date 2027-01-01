@@ -88,3 +88,18 @@ def test_als_on_the_tiny_fixture_beats_chance_for_signed_in_users(tiny):
     )
     assert results["all"]["hit_at_k"] > c.TOP_K / len(products_)
     assert results["cold_start_items"]["hits"] == 0
+
+
+def test_validation_split_has_no_events_or_orders_from_the_test_window():
+    # the tuning split must never see the test window: events and orders from CUTOFF on are dropped
+    events = pd.DataFrame(
+        {
+            "event_time": [CUT - timedelta(days=20), CUT - timedelta(days=3), CUT, CUT + timedelta(days=1)],
+            "product_id": ["a", "b", "c", "d"],
+        }
+    )
+    o = orders(("u", ["a"], -20), ("u", ["b"], -1), ("u", ["c"], 0), ("u", ["d"], 2))
+    val_events, val_orders, val_cutoff = als.validation_split(events, o, c.CUTOFF)
+    assert val_cutoff == date(2025, 6, 2)
+    assert (val_events["event_time"] < CUT).all() and val_events["product_id"].tolist() == ["a", "b"]
+    assert (val_orders["order_time"] < CUT).all() and len(val_orders) == 2

@@ -1,19 +1,22 @@
 """The ALS baseline, ported from recommender-system-starter (02_collaborative_filter).
 
 Same model as the starter: implicit-feedback ALS (Hu, Koren & Volinsky 2008, as in Spark's `ALS(implicitPrefs=True)`)
-on signed-in users' orders, rated by the share of the user's ordered items that are this item. Spark's defaults:
-rank 10, 10 iterations, regParam 0.1 scaled by each row's rating count, alpha 1.0. The starter tuned rank and
-maxIter with Optuna on a validation split; this port keeps the defaults. Written in numpy so it runs in the same
-pandas harness as every other row and is unit-tested locally.
+on signed-in users' orders, rated by the share of the user's ordered items that are this item. regParam is scaled by
+each row's rating count. The starter tuned rank and maxIter with Optuna; here the hyperparameters are constructor
+arguments, chosen on a validation split before the cutoff (`validation_split`, `06_evaluate`). Written in numpy so it
+runs in the same pandas harness as every other row and is unit-tested locally.
 
 ALS has no factor for a guest, a user without orders before the cutoff, or an item nobody ordered before it, so
 `top_k` returns nothing for those users and never ranks those items.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
+
+VALIDATION_DAYS = 14  # the tuning window sits right before the test window, the same length
+CHUNK = 4096  # ratings per accumulation step, so rank 64 never holds nnz x rank x rank floats at once
 
 
 def implicit_ratings(orders: pd.DataFrame, cutoff: date) -> pd.DataFrame:
@@ -23,6 +26,19 @@ def implicit_ratings(orders: pd.DataFrame, cutoff: date) -> pd.DataFrame:
     counts = items.groupby(["user_id", "product_id"]).size().rename("n").reset_index()
     counts["rating"] = counts["n"] / counts.groupby("user_id")["n"].transform("sum")
     return counts[["user_id", "product_id", "rating"]]
+
+
+def validation_split(
+    events: pd.DataFrame, orders: pd.DataFrame, cutoff: date
+) -> tuple[pd.DataFrame, pd.DataFrame, date]:
+    """For tuning: events and orders before the cutoff, and the validation cutoff 14 days earlier.
+
+    Drop everything from the cutoff on first, so the test window never reaches selection. Then train ALS with
+    cutoff=val_cutoff and score test_events(events, products, orders, val_cutoff).
+    """
+    before = events["event_time"].dt.date < cutoff
+    val_orders = orders[orders["order_time"].dt.date < cutoff]
+    return events[before], val_orders, cutoff - timedelta(days=VALIDATION_DAYS)
 
 
 def _init(n: int, rank: int, rng: np.random.Generator) -> np.ndarray:
@@ -36,7 +52,10 @@ def _solve(rows: np.ndarray, cols: np.ndarray, conf: np.ndarray, other: np.ndarr
     rank = other.shape[1]
     y = other[cols]
     a = np.broadcast_to(other.T @ other, (n, rank, rank)).copy()
-    np.add.at(a, rows, (conf - 1)[:, None, None] * y[:, :, None] * y[:, None, :])
+    for start in range(0, len(rows), CHUNK):
+        sl = slice(start, start + CHUNK)
+        yc = y[sl]
+        np.add.at(a, rows[sl], (conf[sl] - 1)[:, None, None] * yc[:, :, None] * yc[:, None, :])
     a += reg * np.bincount(rows, minlength=n)[:, None, None] * np.eye(rank)
     b = np.zeros((n, rank))
     np.add.at(b, rows, conf[:, None] * y)
