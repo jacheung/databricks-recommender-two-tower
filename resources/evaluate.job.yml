@@ -12,6 +12,7 @@ resources:
           spec:
             client: "6"
             dependencies:
+              - numpy==2.3.4
               - pandas==2.3.3
       tasks:
         - task_key: evaluate
