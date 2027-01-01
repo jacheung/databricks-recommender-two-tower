@@ -46,6 +46,10 @@ These run in the `pytest` command above, on the committed synthetic dataset (`te
 - Profile: `fevm-jon`. Catalog/schema: `serverless_stable_jon_cheung_catalog.two_tower`. Pass `--profile` on every
   CLI call.
 - Name anything you create with an `issueN` suffix (jobs, endpoints, tables) so it can be traced and cleaned up.
+- Exception: outputs later slices build on (features and their online tables, registered models, indexes) keep the
+  names from `lib/contracts.py` and PLAN.md. Tag each UC table or view among them with `slice=SN` and `issue=N`
+  (`databricks entity-tag-assignments create <full_name> <key> tables --tag-value <value> --profile fevm-jon`), and
+  list them as kept in the PR body.
 - Tear down what you start: stop pipelines, delete serving endpoints and one-off jobs before you finish. Never
   rely on scale-to-zero. List anything you left running, and why, in the PR body. The Lakebase online store, the
   AI Search endpoint and index, and MSK are kept between sessions (PLAN.md, Billable resources).
