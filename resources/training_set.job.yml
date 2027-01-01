@@ -1,0 +1,22 @@
+resources:
+  jobs:
+    training_set:
+      name: two-tower-training-set
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: table
+          default: training_set
+      environments:
+        - environment_key: serverless
+          spec:
+            client: "6"
+            dependencies:
+              - databricks-feature-engineering==0.16.1
+      tasks:
+        - task_key: training_set
+          environment_key: serverless
+          notebook_task:
+            notebook_path: ../02_training_set.py
