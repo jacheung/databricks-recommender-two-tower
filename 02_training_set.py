@@ -32,13 +32,13 @@ import pandas as pd
 from databricks.feature_engineering import FeatureEngineeringClient
 from databricks.feature_engineering.entities import AggregationFunction, Count, DeltaTableSource, SlidingWindow
 
-from lib.contracts import CUTOFF, GUEST, LABEL_EVENT
+from lib.contracts import CUTOFF, GUEST, LABEL_EVENT, TRAINING_SET
 from lib.features import TRACER, WINDOWS
 from lib.training_set import expected_features, spine
 
 dbutils.widgets.text("catalog", "")
 dbutils.widgets.text("schema", "")
-dbutils.widgets.text("table", "training_set")
+dbutils.widgets.text("table", TRAINING_SET)
 catalog = dbutils.widgets.get("catalog")
 schema = dbutils.widgets.get("schema")
 table = dbutils.widgets.get("table")

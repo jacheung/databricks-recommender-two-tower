@@ -14,6 +14,7 @@ GUEST = "<guest>"  # every request without a user_id; its embedding is trained o
 OTHER = "<other>"  # categorical values outside a feature's top-K vocab (e.g. brand)
 
 LABEL_EVENT = "add_to_cart"  # not purchase: the simulator purchases the whole cart, which is an input
+TRAINING_SET = "training_set"  # 02's output table, in the job's catalog.schema (two_tower on fevm-jon)
 
 # Evaluation slices over test add_to_cart events (PLAN.md, Signal budget). 06_evaluate implements them.
 SPARSE_USER_MAX_ORDERS = 2
