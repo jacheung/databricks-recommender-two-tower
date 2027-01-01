@@ -53,6 +53,8 @@ These run in the `pytest` command above, on the committed synthetic dataset (`te
 - Tear down what you start: stop pipelines, delete serving endpoints and one-off jobs before you finish. Never
   rely on scale-to-zero. List anything you left running, and why, in the PR body. The Lakebase online store, the
   AI Search endpoint and index, and MSK are kept between sessions (PLAN.md, Billable resources).
+- Use only this project's online store, `two-tower-online-store`, for materializations, spikes included. Other
+  stores in the workspace (e.g. `rts-online-store`) belong to other projects.
 - Run workspace jobs through the bundle, not ad hoc notebook runs: `databricks bundle validate -t dev --profile fevm-jon`,
   then deploy and run in your own slot, so agents working in parallel don't overwrite each other's deployments:
   `databricks bundle deploy -t dev --profile fevm-jon --var slot=dev-issueN`, then `databricks bundle run` with the
