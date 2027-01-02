@@ -1,0 +1,31 @@
+# 03_train_towers on one AI Runtime A10 (AI environment v6 ships torch 2.11.0 and mlflow).
+resources:
+  jobs:
+    train_towers:
+      name: two-tower-train-towers
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: table
+          default: training_set
+        - name: experiment
+          default: /Users/${workspace.current_user.userName}/two-tower-train-towers
+        - name: epochs
+          default: "5"
+        - name: batch_size
+          default: "1024"
+        - name: lr
+          default: "0.001"
+      environments:
+        - environment_key: gpu
+          spec:
+            base_environment: workspace-base-environments/databricks_ai_v6
+      tasks:
+        - task_key: train_towers
+          environment_key: gpu
+          compute:
+            hardware_accelerator: GPU_1xA10
+          notebook_task:
+            notebook_path: ../03_train_towers.py
