@@ -320,6 +320,11 @@ harness is replaced by AI Runtime.
   (`item_id` passed twice, once as a `df` column and once as the feature); other ways to batch-score a
   `RequestSource` feature were not tried, since the fallback isn't needed. This doesn't
   change the user tower, which is served from an endpoint, not `score_batch`.
+- **AI Search ANN recall is visibly approximate on the tracer tower; tune later** (S9, 2027-01-01). Over 20 sampled
+  products, mean recall@10 of the AI Search top 10 against an exact top 10 was 0.675, and the query product was in
+  its own top 10 for 0.95 of queries (exact: 1.0). The tracer tower packs vectors tightly (top-10 cosines around
+  0.97). Not acted on in stage 2; revisit when tuning (a better-trained tower, index settings, `num_results`
+  over-fetch) and in the retrieval benchmark (milestone 6), since it caps Hit@10 in `06_evaluate`.
 
 ## Milestones
 
