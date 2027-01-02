@@ -17,7 +17,7 @@ resources:
         - name: experiment
           default: /Users/${workspace.current_user.userName}/two-tower-log-and-index
         - name: vs_endpoint
-          default: two-tower-vs
+          default: two-tower-ai-search
       environments:
         - environment_key: serverless
           spec:

@@ -7,8 +7,8 @@
 # MAGIC | Step | Call | Output |
 # MAGIC |---|---|---|
 # MAGIC | Item tower, with its Feature View feature (`category`) | `fe.log_model`, `mlflow.register_model` | `item_tower` model in UC |
-# MAGIC | One vector per product | `fe.score_batch` on the item tower (`product_id` reaches the model: S3) | `item_vectors` table |
-# MAGIC | Nearest-neighbour index | Delta Sync index over `item_vectors` (self-managed vectors, D = 64) | `item_vectors_index` |
+# MAGIC | One vector per product | `fe.score_batch` on the item tower (`product_id` reaches the model: S3) | `item_embeddings` table |
+# MAGIC | Nearest-neighbour index | Delta Sync index over `item_embeddings` (self-managed vectors, D = 64) | `item_embeddings_index` |
 # MAGIC | User tower, with its feature (`region`) | `fe.log_model`, then express registration (S2) | `user_tower` model in UC |
 # MAGIC
 # MAGIC Both towers are `lib/inference.py`'s `TowerModel`, which encodes its inputs exactly as training did and selects
@@ -39,7 +39,7 @@ from mlflow.types import Schema, TensorSpec
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 
-from lib.contracts import TOP_K, D
+from lib.contracts import AI_SEARCH_ENDPOINT, ITEM_EMBEDDINGS, ITEM_EMBEDDINGS_INDEX, ITEM_TOWER, TOP_K, USER_TOWER, D
 from lib.features import TRACER
 from lib.inference import TowerModel
 
@@ -50,11 +50,11 @@ names = {
     "train_experiment": "",  # 03's experiment; its latest finished run is used unless train_run_id is set
     "train_run_id": "",
     "experiment": "",
-    "vs_endpoint": "two-tower-vs",
-    "vector_table": "item_vectors",
-    "index": "item_vectors_index",
-    "item_model": "item_tower",
-    "user_model": "user_tower",
+    "vs_endpoint": AI_SEARCH_ENDPOINT,
+    "vector_table": ITEM_EMBEDDINGS,
+    "index": ITEM_EMBEDDINGS_INDEX,
+    "item_model": ITEM_TOWER,
+    "user_model": USER_TOWER,
 }
 for name, default in names.items():
     dbutils.widgets.text(name, default)
