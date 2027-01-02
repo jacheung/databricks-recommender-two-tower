@@ -1,0 +1,49 @@
+# 04_log_and_index, once per tower. The item tower runs on serverless: fe.score_batch's Spark UDF workers have no
+# torch on AI Runtime. The user tower runs on one AI Runtime A10: its express registration packs that GPU
+# environment (S2).
+resources:
+  jobs:
+    log_and_index:
+      name: two-tower-log-and-index
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: train_experiment
+          default: /Users/${workspace.current_user.userName}/two-tower-train-towers
+        - name: train_run_id
+          default: ""
+        - name: experiment
+          default: /Users/${workspace.current_user.userName}/two-tower-log-and-index
+        - name: vs_endpoint
+          default: two-tower-vs
+      environments:
+        - environment_key: serverless
+          spec:
+            client: "6"
+            dependencies:
+              - databricks-feature-engineering==0.16.1
+              - databricks-vectorsearch==0.82
+              - torch==2.11.0
+        - environment_key: gpu
+          spec:
+            base_environment: workspace-base-environments/databricks_ai_v6
+            dependencies:
+              - databricks-feature-engineering==0.16.1
+              - databricks-vectorsearch==0.82
+      tasks:
+        - task_key: item_tower
+          environment_key: serverless
+          notebook_task:
+            notebook_path: ../04_log_and_index.py
+            base_parameters:
+              tower: item
+        - task_key: user_tower
+          environment_key: gpu
+          compute:
+            hardware_accelerator: GPU_1xA10
+          notebook_task:
+            notebook_path: ../04_log_and_index.py
+            base_parameters:
+              tower: user
